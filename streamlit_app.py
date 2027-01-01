@@ -10,7 +10,7 @@ st.set_page_config(page_title="YT Vault", page_icon="▶", layout="centered")
 # Ensure download directory exists
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-YTDLP_CONFIG_VERSION = "mweb-pot-native-hls-2027-01"
+YTDLP_CONFIG_VERSION = "mweb-pot-native-hls-ipv4-2027-01"
 
 def format_size(size):
     if not size: return "0 B"
@@ -79,6 +79,11 @@ def get_yt_dlp_options(**options):
     options["js_runtimes"] = {
         "deno": {"path": deno.find_deno_bin()}
     }
+
+    # Keep extraction and media requests on IPv4. Some hosted environments
+    # advertise an IPv6 address in YouTube media URLs that does not match
+    # the route used for the actual download, which can result in HTTP 403.
+    options["force_ipv4"] = True
 
     # Use YouTube's mweb client consistently for both format extraction
     # and downloading. The bgutil PO Token plugin can provide the token
