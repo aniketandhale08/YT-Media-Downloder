@@ -465,7 +465,9 @@ if url_input and st.session_state.get("current_url") == url_input:
         ydl_opts = get_yt_dlp_options(
             outtmpl=outtmpl,
             progress_hooks=[yt_progress_hook],
-            quiet=True,
+            quiet=False,
+            verbose=True,
+            no_warnings=False,
         )
         
         if ffmpeg:
