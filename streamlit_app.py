@@ -1,5 +1,6 @@
 import streamlit as st
 import yt_dlp
+import deno
 import os
 import shutil
 import re
@@ -9,7 +10,7 @@ st.set_page_config(page_title="YT Vault", page_icon="▶", layout="centered")
 # Ensure download directory exists
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-YTDLP_CONFIG_VERSION = "node-ejs"   
+YTDLP_CONFIG_VERSION = "deno-ejs"
 
 def format_size(size):
     if not size: return "0 B"
@@ -63,10 +64,9 @@ def clean_error_message(error):
     return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", str(error)).strip()
 
 def get_yt_dlp_options(**options):
-    node_path = shutil.which("node") or shutil.which("nodejs")
-    if node_path:
-        options["js_runtimes"] = {"node": {"path": node_path}}
-        options["remote_components"] = ["ejs:github"]
+    options["js_runtimes"] = {
+        "deno": {"path": deno.find_deno_bin()}
+    }
     return options
 
 @st.cache_resource
