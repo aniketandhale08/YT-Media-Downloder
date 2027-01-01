@@ -62,6 +62,18 @@ def format_duration(seconds):
 def clean_error_message(error):
     return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", str(error)).strip()
 
+def show_fetch_error(error):
+    error_message = clean_error_message(error)
+    if "Failed to extract any player response" in error_message:
+        st.error("The app is running, but YouTube did not return video details for this request.")
+        st.info(
+            "Try another public video. If several videos fail here but work locally, "
+            "the hosting server may not be able to access YouTube."
+        )
+        st.caption(error_message)
+    else:
+        st.error(f"Failed to fetch content: {error_message}")
+
 def get_yt_dlp_options(**options):
     node_path = shutil.which("node") or shutil.which("nodejs")
     if node_path:
@@ -182,7 +194,7 @@ if fetch_clicked:
             except Exception as e:
                 st.session_state.pop("info", None)
                 st.session_state.pop("current_url", None)
-                st.error(f"Failed to fetch content: {str(e)}")
+                show_fetch_error(e)
 
 if url_input and st.session_state.get("current_url") == url_input:
     # Initialize session state for caching between button presses
@@ -199,7 +211,7 @@ if url_input and st.session_state.get("current_url") == url_input:
                 st.session_state.current_url = url_input
                 st.session_state.yt_dlp_config_version = YTDLP_CONFIG_VERSION
             except Exception as e:
-                st.error(f"Failed to fetch content: {str(e)}")
+                show_fetch_error(e)
                 st.stop()
                 
     info = st.session_state.info
