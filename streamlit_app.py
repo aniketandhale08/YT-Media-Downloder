@@ -1,6 +1,5 @@
 import streamlit as st
 import yt_dlp
-import deno
 import os
 import shutil
 import re
@@ -10,7 +9,7 @@ st.set_page_config(page_title="YT Vault", page_icon="▶", layout="centered")
 # Ensure download directory exists
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-YTDLP_CONFIG_VERSION = "deno-ejs"
+YTDLP_CONFIG_VERSION = "node-ejs"
 
 def format_size(size):
     if not size: return "0 B"
@@ -64,13 +63,11 @@ def clean_error_message(error):
     return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", str(error)).strip()
 
 def get_yt_dlp_options(**options):
-    options["js_runtimes"] = {
-        "deno": {"path": deno.find_deno_bin()}
-    }
+    node_path = shutil.which("node")
+    if node_path:
+        options["js_runtimes"] = {"node": {"path": node_path}}
+        options["remote_components"] = ["ejs:github"]
     return options
-
-def is_fragmented_format(media_format):
-    return media_format.get("protocol") in {"m3u8_native", "http_dash_segments"}
 
 @st.cache_resource
 def get_ffmpeg_path():
@@ -221,16 +218,6 @@ if url_input and st.session_state.get("current_url") == url_input:
         if (f.get("vcodec") or "none") == "none"
         and (f.get("acodec") or "none") != "none"
     ]
-    direct_audio_formats = [f for f in audio_only_formats if not is_fragmented_format(f)]
-    if direct_audio_formats:
-        audio_only_formats = direct_audio_formats
-    video_source_formats = [
-        f for f in formats
-        if (f.get("vcodec") or "none") != "none" and f.get("height")
-    ]
-    direct_video_formats = [f for f in video_source_formats if not is_fragmented_format(f)]
-    if direct_video_formats:
-        video_source_formats = direct_video_formats
     mp4_audio_format = max(
         (
             f for f in audio_only_formats
@@ -249,7 +236,7 @@ if url_input and st.session_state.get("current_url") == url_input:
     audio_formats = []
     seen_audio = set()
 
-    for f in video_source_formats + audio_only_formats:
+    for f in formats:
         vcodec = f.get("vcodec") or "none"
         acodec = f.get("acodec") or "none"
         height = f.get("height")
@@ -333,14 +320,14 @@ if url_input and st.session_state.get("current_url") == url_input:
     max_resolution = max(
         (
             f.get("height") or 0
-            for f in video_source_formats
+            for f in formats
             if (f.get("vcodec") or "none") != "none"
             and ((f.get("acodec") or "none") != "none" or ffmpeg)
         ),
         default=0,
     )
     max_resolution_formats = [
-        f for f in video_source_formats
+        f for f in formats
         if f.get("height") == max_resolution
         and (f.get("vcodec") or "none") != "none"
         and ((f.get("acodec") or "none") != "none" or ffmpeg)
@@ -534,13 +521,6 @@ if url_input and st.session_state.get("current_url") == url_input:
                         "This can be caused by a temporary YouTube/network restriction or a yt-dlp compatibility issue. "
                         "Try again later or test the same URL with yt-dlp from a different network. "
                         "Repeated retries from the same connection are unlikely to help."
-                    )
-                    st.caption(error_message)
-                elif "The downloaded file is empty" in error_message:
-                    st.error("The selected stream returned no media segments.")
-                    st.info(
-                        "Try another quality or format. If every option fails, YouTube may be "
-                        "refusing media requests from Streamlit Cloud's network."
                     )
                     st.caption(error_message)
                 else:
