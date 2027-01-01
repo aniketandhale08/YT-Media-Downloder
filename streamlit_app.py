@@ -535,6 +535,13 @@ if url_input and st.session_state.get("current_url") == url_input:
                         "Repeated retries from the same connection are unlikely to help."
                     )
                     st.caption(error_message)
+                elif "The downloaded file is empty" in error_message:
+                    st.error("No media data was received for the selected format.")
+                    st.info(
+                        "Try another quality or format. If all options fail on Streamlit Cloud "
+                        "but work locally, the hosted server cannot retrieve the media segments."
+                    )
+                    st.caption(error_message)
                 else:
                     st.error(f"Download failed: {error_message}")
             finally:
