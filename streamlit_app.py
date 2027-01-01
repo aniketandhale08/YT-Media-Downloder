@@ -10,7 +10,7 @@ st.set_page_config(page_title="YT Vault", page_icon="▶", layout="centered")
 # Ensure download directory exists
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-YTDLP_CONFIG_VERSION = "deno-ejs"
+YTDLP_CONFIG_VERSION = "deno-ejs-hls-ffmpeg-diagnostic"
 
 def format_size(size):
     if not size: return "0 B"
@@ -468,6 +468,10 @@ if url_input and st.session_state.get("current_url") == url_input:
             quiet=False,
             verbose=True,
             no_warnings=False,
+            # Prefer FFmpeg for HLS instead of yt-dlp's native fragment downloader.
+            hls_prefer_native=False,
+            # Stop at the first missing fragment so the real failure is visible.
+            skip_unavailable_fragments=False,
         )
         
         if ffmpeg:
