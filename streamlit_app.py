@@ -4,15 +4,13 @@ import deno
 import os
 import shutil
 import re
-import subprocess
-from pathlib import Path
 
 st.set_page_config(page_title="YT Vault", page_icon="▶", layout="centered")
 
 # Ensure download directory exists
 DOWNLOAD_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "downloads")
 os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-YTDLP_CONFIG_VERSION = "deno-ejs-bgutil-pot-2.0.1-hls-ffmpeg"
+YTDLP_CONFIG_VERSION = "mweb-pot-native-hls-2027-01"
 
 def format_size(size):
     if not size: return "0 B"
@@ -77,60 +75,18 @@ def show_fetch_error(error):
     else:
         st.error(f"Failed to fetch content: {error_message}")
 
-@st.cache_resource(show_spinner=False)
-def setup_bgutil_pot_provider():
-    """Install the matching bgutil token-generation script for yt-dlp."""
-    deno_bin = deno.find_deno_bin()
-    if not deno_bin:
-        raise RuntimeError("Deno was not found. The PO Token Provider needs Deno 2 or newer.")
-
-    provider_dir = Path.home() / "bgutil-ytdlp-pot-provider"
-    server_dir = provider_dir / "server"
-    git_bin = shutil.which("git")
-    if not git_bin:
-        raise RuntimeError("Git was not found. The PO Token Provider setup needs Git.")
-
-    if not (server_dir / "package.json").is_file():
-        if provider_dir.exists():
-            shutil.rmtree(provider_dir)
-        clone_command = [
-            git_bin,
-            "clone",
-            "--single-branch",
-            "--branch",
-            "2.0.1",
-            "https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git",
-            str(provider_dir),
-        ]
-        clone_result = subprocess.run(
-            clone_command,
-            capture_output=True,
-            text=True,
-            timeout=180,
-        )
-        if clone_result.returncode != 0:
-            details = (clone_result.stderr or clone_result.stdout or "No details returned").strip()
-            raise RuntimeError(f"Could not download the PO Token Provider source: {details[-2000:]}")
-
-    # This prepares the Deno-based generation script used by the yt-dlp plugin.
-    install_result = subprocess.run(
-        [deno_bin, "install", "--allow-scripts=npm:canvas", "--frozen"],
-        cwd=str(server_dir),
-        capture_output=True,
-        text=True,
-        timeout=300,
-    )
-    if install_result.returncode != 0:
-        details = (install_result.stderr or install_result.stdout or "No details returned").strip()
-        raise RuntimeError(f"Could not prepare the Deno PO Token Provider: {details[-2000:]}")
-
-    return str(provider_dir)
-
-
 def get_yt_dlp_options(**options):
     options["js_runtimes"] = {
         "deno": {"path": deno.find_deno_bin()}
     }
+
+    # Use YouTube's mweb client consistently for both format extraction
+    # and downloading. The bgutil PO Token plugin can provide the token
+    # required by this client when it is correctly installed/configured.
+    options.setdefault("extractor_args", {})
+    options["extractor_args"].setdefault("youtube", {})
+    options["extractor_args"]["youtube"]["player_client"] = ["mweb"]
+
     return options
 
 @st.cache_resource
@@ -236,9 +192,8 @@ if fetch_clicked:
     if not url_input:
         st.error("Enter a YouTube URL before fetching formats.")
     else:
-        with st.spinner("Preparing YouTube support and fetching formats..."):
+        with st.spinner("Fetching formats..."):
             try:
-                setup_bgutil_pot_provider()
                 with yt_dlp.YoutubeDL(get_yt_dlp_options(quiet=True, no_warnings=True)) as ydl:
                     info = ydl.extract_info(url_input, download=False)
                 st.session_state.info = info
@@ -256,9 +211,8 @@ if url_input and st.session_state.get("current_url") == url_input:
         or st.session_state.current_url != url_input
         or st.session_state.get("yt_dlp_config_version") != YTDLP_CONFIG_VERSION
     ):
-        with st.spinner("Preparing YouTube support and fetching formats..."):
+        with st.spinner("Fetching formats..."):
             try:
-                setup_bgutil_pot_provider()
                 with yt_dlp.YoutubeDL(get_yt_dlp_options(quiet=True, no_warnings=True)) as ydl:
                     info = ydl.extract_info(url_input, download=False)
                 st.session_state.info = info
@@ -522,8 +476,9 @@ if url_input and st.session_state.get("current_url") == url_input:
             quiet=False,
             verbose=True,
             no_warnings=False,
-            # Prefer FFmpeg for HLS instead of yt-dlp's native fragment downloader.
-            hls_prefer_native=False,
+            # Let yt-dlp handle HLS fragments natively. This keeps the
+            # request handling inside yt-dlp instead of handing HLS URLs to FFmpeg.
+            hls_prefer_native=True,
             # Stop at the first missing fragment so the real failure is visible.
             skip_unavailable_fragments=False,
         )
@@ -549,9 +504,8 @@ if url_input and st.session_state.get("current_url") == url_input:
                 if ffmpeg and not sel_mp4_compatible:
                     ydl_opts['remuxvideo'] = f"{sel_ext}>mkv"
 
-        with st.spinner("Preparing PO Token support and stream..."):
+        with st.spinner("Preparing stream..."):
             try:
-                setup_bgutil_pot_provider()
                 with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     download_info = ydl.extract_info(url_input, download=True)
                 final_path = download_info.get("filepath") if isinstance(download_info, dict) else None
